@@ -38,3 +38,12 @@ Until you implement `RecipeManager`, menu options print a **Not implemented** me
 ## AI acknowledgement
 
 Include the required AI acknowledgement statement in your submission as described in the assignment specification.
+# Recipe Management System - Part B
+
+## Build and Test Instructions
+- Build the project: `dotnet build`
+- Run the tests: `dotnet test`
+- Run the console app: `dotnet run --project RecipeManagement.Application`
+
+## AI Acknowledgement
+AI acknowledgement: I used DeepSeek to help me understand C# LINQ syntax, HashSet operations, and to debug compilation errors. I did not copy or adapt AI-generated code or other material into my submission. I developed the submitted solution myself based on my understanding of the course material.
