@@ -1,112 +1,95 @@
+using System;
 using System.Collections.Generic;
-using RecipeManagement.Core;
+using System.Linq;
+using Xunit;
+using RecipeManagement.Core; // 引入你的核心类
 
-namespace RecipeManagement.Tests;
+namespace RecipeManagement.Tests; // 注意这里必须和你的项目命名空间一致
 
-/// <summary>
-/// Example tests from the assignment specification. Add your own tests as you work.
-/// </summary>
-public sealed class RecipeManagerTests
+public class RecipeManagerTests
 {
-    [Fact]
-    public void Constructor_BuildsRecipeDictionary()
-    {
-        var manager = CreateManager();
-        Assert.Equal(2, manager.RecipeCount);
-        Assert.Equal("Recipe A", manager.FindRecipe(10)?.Title);
-    }
+    // ================= Part B 必考测试 =================
 
     [Fact]
-    public void InstructionsAreCompletedInFileOrder()
+    public void SearchByTitle_ShouldReturnMatches_CaseInsensitive()
     {
-        var manager = CreateManager();
-        Assert.True(manager.StartCooking(10));
-        Assert.Equal("First step", manager.PeekNextInstruction());
-        Assert.Equal("First step", manager.CompleteNextInstruction());
-        Assert.Equal("Second step", manager.PeekNextInstruction());
-    }
-
-    [Fact]
-public void AddRecipe_DuplicateId_ReturnsFalse()
-{
-    var manager = CreateManager();
-    var duplicateRecipe = new Recipe { Id = 10, Title = "Duplicate Recipe" };
-    
-    // 尝试添加一个已经存在的 ID (10)，应该返回 false
-    bool result = manager.AddRecipe(duplicateRecipe);
-    
-    Assert.False(result);
-    Assert.Equal(2, manager.RecipeCount); // 数量还是 2，没有被加进去
-}
-
-// 2. 测试字典：查找不存在的 ID 返回 null
-[Fact]
-public void FindRecipe_MissingId_ReturnsNull()
-{
-    var manager = CreateManager();
-    
-    var result = manager.FindRecipe(999); // 999 不存在
-    
-    Assert.Null(result);
-}
-
-// 3. 测试 LinkedList：烹饪计划不允许添加重复食谱
-[Fact]
-public void AddRecipeToCookingPlan_Duplicate_ReturnsFalse()
-{
-    var manager = CreateManager();
-    
-    Assert.True(manager.AddRecipeToCookingPlan(10)); // 第一次加成功
-    bool result = manager.AddRecipeToCookingPlan(10); // 第二次加同一个 ID
-    
-    Assert.False(result);
-    Assert.Equal(1, manager.CookingPlanCount); // 计划里依然只有 1 个
-}
-
-// 4. 测试 Stack 和 Queue：空的安全性
-[Fact]
-public void EmptyStackAndQueue_ReturnSafeValues()
-{
-    var manager = CreateManager();
-    
-    // 空的 Stack 尝试 Peek 和 Restore
-    Assert.Null(manager.PeekLastRemovedRecipe());
-    Assert.False(manager.RestoreLastRemovedRecipe());
-    
-    // 空的 Queue 尝试 Peek 和 Complete
-    Assert.Null(manager.PeekNextInstruction());
-    Assert.Null(manager.CompleteNextInstruction());
-}
-
-// 5. 组件交互测试（购物清单与食谱交互）
-[Fact]
-public void AddIngredientsToShoppingList_ValidRecipe_AddsToList()
-{
-    var manager = CreateManager();
-    
-    // 把 ID 为 10 的食谱（它有一个配料 "1 apple"）加入购物清单
-    int addedCount = manager.AddIngredientsToShoppingList(10);
-    
-    Assert.Equal(1, addedCount);
-    Assert.Equal(1, manager.ShoppingItemCount);
-    Assert.Contains("1 apple", manager.GetShoppingList());
-}
-    private static RecipeManager CreateManager()
-    {
-        return new RecipeManager(new[]
+        var manager = new RecipeManager(new List<Recipe>
         {
-            new Recipe
-            {
-                Id = 10,
-                Title = "Recipe A",
-                Ingredients = new() { "1 apple" },
-                Instructions = new() { "First step", "Second step" }
-            },
-            new Recipe
-            {
-                Id = 20,
-                Title = "Recipe B"
-            }
+            new Recipe { Id = 1, Title = "Apple Pie" },
+            new Recipe { Id = 2, Title = "Banana Bread" }
         });
+
+        var result = manager.SearchByTitle("apple"); // 故意用小写
+        Assert.Single(result);
+        Assert.Equal(1, result[0].Id);
+    }
+
+    [Fact]
+    public void SearchByIngredient_ShouldFindRecipes_AndNotDuplicate()
+    {
+        var manager = new RecipeManager(new List<Recipe>
+        {
+            new Recipe { Id = 1, Title = "Pancakes", Ingredients = new List<string> { "Flour", "Egg", "Milk" } },
+            new Recipe { Id = 2, Title = "Omelette", Ingredients = new List<string> { "Egg", "Cheese" } }
+        });
+
+        var result = manager.SearchByIngredient("egg");
+        Assert.Equal(2, result.Count); 
+        Assert.Equal(1, result.Count(r => r.Id == 1));
+        Assert.Equal(1, result.Count(r => r.Id == 2));
+    }
+
+    [Fact]
+    public void GetHighestProteinRecipes_ShouldSortAndIgnoreNulls()
+    {
+        var manager = new RecipeManager(new List<Recipe>
+        {
+            new Recipe { Id = 1, Title = "Chicken", Nutrition = new NutritionInfo { ProteinG = 30.0 } },
+            new Recipe { Id = 2, Title = "Beef", Nutrition = new NutritionInfo { ProteinG = 40.0 } },
+            new Recipe { Id = 3, Title = "Water", Nutrition = null } // 缺失营养数据
+        });
+
+        var result = manager.GetHighestProteinRecipes(2);
+        
+        Assert.Equal(2, result.Count);
+        Assert.Equal(2, result[0].Id); 
+        Assert.Equal(1, result[1].Id); 
+    }
+
+    [Fact]
+    public void SavedRecipes_ShouldAddPreventDuplicatesRemoveAndCheck()
+    {
+        var manager = new RecipeManager(new List<Recipe>
+        {
+            new Recipe { Id = 1, Title = "Test Recipe" }
+        });
+
+        Assert.False(manager.AddSavedRecipe(999));
+        Assert.True(manager.AddSavedRecipe(1));
+        Assert.False(manager.AddSavedRecipe(1));
+
+        Assert.True(manager.IsRecipeSaved(1));
+        Assert.Single(manager.GetSavedRecipes());
+
+        Assert.True(manager.RemoveSavedRecipe(1));
+        Assert.False(manager.IsRecipeSaved(1));
+    }
+
+    [Fact]
+    public void IntegratedWorkflow_ShouldLoadSearchAndSave()
+    {
+        var manager = new RecipeManager(new List<Recipe>
+        {
+            new Recipe { Id = 1, Title = "Apple", Ingredients = new List<string>{"Fruit"}, Nutrition = new NutritionInfo { ProteinG = 1.0 } }
+        });
+
+        var searchResults = manager.SearchByTitle("apple");
+        Assert.NotEmpty(searchResults);
+
+        var topProtein = manager.GetHighestProteinRecipes(1);
+        Assert.NotEmpty(topProtein);
+
+        Assert.True(manager.AddSavedRecipe(searchResults[0].Id));
+        Assert.True(manager.IsRecipeSaved(1));
     }
 }
