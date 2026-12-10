@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Linq; // 引入 Linq，用于最后返回列表
+using System.Linq; // 引入 Linq
 
 namespace RecipeManagement.Core;
 
@@ -18,6 +18,9 @@ public sealed class RecipeManager : IRecipeManager
     private readonly Stack<int> _removedRecipes = new();
     private readonly Queue<string> _instructions = new();
 
+    // Part B：你自选的集合，用于存储收藏的食谱 ID
+    private readonly HashSet<int> _savedRecipes = new(); 
+
     public RecipeManager(IEnumerable<Recipe> recipes)
     {
         _recipes = new Dictionary<int, Recipe>();
@@ -34,7 +37,6 @@ public sealed class RecipeManager : IRecipeManager
     }
 
     // ================= 第一部分：字典与列表 =================
-    
     public int RecipeCount => _recipes.Count;
     public int ShoppingItemCount => _shoppingList.Count;
     public int CookingPlanCount => _cookingPlan.Count;
@@ -62,69 +64,55 @@ public sealed class RecipeManager : IRecipeManager
         if (recipe == null) return 0;
 
         _shoppingList.AddRange(recipe.Ingredients);
-        return recipe.Ingredients.Count; // 若是数组报错，改成 .Length
+        return recipe.Ingredients.Count; 
     }
 
     public IReadOnlyList<string> GetShoppingList() => _shoppingList;
 
     public void ClearShoppingList() => _shoppingList.Clear();
 
-
     // ================= 第二部分：LinkedList, Stack, Queue =================
-
     public bool AddRecipeToCookingPlan(int recipeId)
     {
-        // 只有食谱字典里存在这个 ID，才能加入计划
         if (!_recipes.ContainsKey(recipeId)) return false;
-        
-        // 同一个食谱 ID 只能出现一次
         if (_cookingPlan.Contains(recipeId)) return false; 
 
-        _cookingPlan.AddLast(recipeId); // 添加到末尾
+        _cookingPlan.AddLast(recipeId); 
         return true;
     }
 
     public bool RemoveRecipeFromCookingPlan(int recipeId)
     {
-        // 如果计划里没有，直接返回 false
         if (!_cookingPlan.Contains(recipeId)) return false;
 
-        _cookingPlan.Remove(recipeId); // 从计划中移除
-        _removedRecipes.Push(recipeId); // 成功移除后，压入历史记录栈中
+        _cookingPlan.Remove(recipeId); 
+        _removedRecipes.Push(recipeId); 
         return true;
     }
 
     public bool RestoreLastRemovedRecipe()
     {
-        // 如果历史栈为空，无法恢复
         if (_removedRecipes.Count == 0) return false;
 
-        int recipeId = _removedRecipes.Pop(); // 弹出最近移除的
-        _cookingPlan.AddLast(recipeId);       // 重新加到计划末尾
+        int recipeId = _removedRecipes.Pop(); 
+        _cookingPlan.AddLast(recipeId);       
         return true;
     }
 
     public int? PeekLastRemovedRecipe()
     {
-        // 栈为空时安全返回 null
         if (_removedRecipes.Count == 0) return null;
         return _removedRecipes.Peek();
     }
 
-    public IReadOnlyList<int> GetCookingPlan()
-    {
-        return _cookingPlan.ToList(); // 使用 Linq 的 ToList 转成只读列表返回
-    }
+    public IReadOnlyList<int> GetCookingPlan() => _cookingPlan.ToList();
 
     public bool StartCooking(int recipeId)
     {
-        // 找到对应食谱
         var recipe = FindRecipe(recipeId);
         if (recipe == null) return false;
 
-        _instructions.Clear(); // 开始新烹饪前，清空旧队列
-
-        // 把食谱的指令挨个排入队列
+        _instructions.Clear(); 
         foreach (var instruction in recipe.Instructions)
         {
             _instructions.Enqueue(instruction);
@@ -134,25 +122,54 @@ public sealed class RecipeManager : IRecipeManager
 
     public string? PeekNextInstruction()
     {
-        // 队列为空时安全返回 null
         if (_instructions.Count == 0) return null;
         return _instructions.Peek();
     }
 
     public string? CompleteNextInstruction()
     {
-        // 队列为空时安全返回 null
         if (_instructions.Count == 0) return null;
-        return _instructions.Dequeue(); // 出队（即完成该指令）
+        return _instructions.Dequeue(); 
     }
 
+    // ================= Part B：LINQ 搜索与收藏 =================
+    public IReadOnlyList<Recipe> SearchByTitle(string searchText)
+    {
+        if (string.IsNullOrWhiteSpace(searchText)) return _recipes.Values.ToList();
 
-    // ================= Part B (不用改) =================
-    public IReadOnlyList<Recipe> SearchByTitle(string searchText) => throw new NotImplementedException();
-    public IReadOnlyList<Recipe> SearchByIngredient(string searchText) => throw new NotImplementedException();
-    public IReadOnlyList<Recipe> GetHighestProteinRecipes(int count) => throw new NotImplementedException();
-    public bool AddSavedRecipe(int recipeId) => throw new NotImplementedException();
-    public bool RemoveSavedRecipe(int recipeId) => throw new NotImplementedException();
-    public bool IsRecipeSaved(int recipeId) => throw new NotImplementedException();
-    public IReadOnlyList<int> GetSavedRecipes() => throw new NotImplementedException();
+        return _recipes.Values
+            .Where(r => r.Title != null && r.Title.Contains(searchText, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
+
+    public IReadOnlyList<Recipe> SearchByIngredient(string searchText)
+    {
+        if (string.IsNullOrWhiteSpace(searchText)) return _recipes.Values.ToList();
+
+        return _recipes.Values
+            .Where(r => r.Ingredients != null && r.Ingredients.Any(i => i != null && i.Contains(searchText, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+    }
+
+    public IReadOnlyList<Recipe> GetHighestProteinRecipes(int count)
+    {
+        if (count <= 0) return new List<Recipe>();
+
+        // 注意这里：蛋白质在 Nutrition.ProteinG 里面！
+        return _recipes.Values
+            .Where(r => r.Nutrition != null && r.Nutrition.ProteinG.HasValue) 
+            .OrderByDescending(r => r.Nutrition.ProteinG.Value)
+            .Take(count)
+            .ToList();
+    }
+
+    public bool AddSavedRecipe(int recipeId)
+    {
+        if (!_recipes.ContainsKey(recipeId)) return false;
+        return _savedRecipes.Add(recipeId); 
+    }
+
+    public bool RemoveSavedRecipe(int recipeId) => _savedRecipes.Remove(recipeId);
+    public bool IsRecipeSaved(int recipeId) => _savedRecipes.Contains(recipeId);
+    public IReadOnlyList<int> GetSavedRecipes() => _savedRecipes.ToList();
 }
